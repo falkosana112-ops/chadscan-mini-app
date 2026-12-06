@@ -1,0 +1,1 @@
+The Pages workflow must complete successfully before this project is considered deployed. The FaceLandmarker model is fetched at runtime from Google Cloud Storage.
