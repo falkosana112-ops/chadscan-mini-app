@@ -9,6 +9,7 @@ type TelegramWebApp = {
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   setBottomBarColor?: (color: string) => void;
+  initDataUnsafe?: { user?: { first_name?: string; username?: string } };
 };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
