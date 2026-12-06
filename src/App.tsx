@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-import { ImagePlus, ScanFace, ShieldCheck, Trash2 } from "lucide-react";
+import { ImagePlus, ScanFace, ShieldCheck, Trash2, History, UserRound } from "lucide-react";
 
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const WASM_PATH = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+type Tab = "scan" | "history" | "profile";
+type RecordItem = { id: string; date: string; width: number; height: number; landmarks: number };
 
 export default function App() {
+  const [tab, setTab] = useState<Tab>("scan");
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ landmarks: number; width: number; height: number; eyeDistance: number } | null>(null);
   const [consent, setConsent] = useState(false);
+  const [history, setHistory] = useState<RecordItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<string | null>(null);
   const modelRef = useRef<FaceLandmarker | null>(null);
+  const user = window.Telegram?.WebApp?.initDataUnsafe?.user;
 
   useEffect(() => () => {
     modelRef.current?.close();
@@ -57,7 +62,9 @@ export default function App() {
       const height = Math.round((Math.max(...points.map(p => p.y)) - Math.min(...points.map(p => p.y))) * bitmap.height);
       const a = points[33], b = points[263];
       const eyeDistance = Math.round(Math.hypot((a.x - b.x) * bitmap.width, (a.y - b.y) * bitmap.height));
-      setResult({ landmarks: points.length, width, height, eyeDistance });
+      const measured = { landmarks: points.length, width, height, eyeDistance };
+      setResult(measured);
+      if (consent) setHistory(old => [{ id: String(Date.now()), date: new Date().toLocaleString("ru-RU"), width, height, landmarks: points.length }, ...old].slice(0, 20));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -74,19 +81,21 @@ export default function App() {
 
   return <main className="shell">
     <header><div className="brand"><ScanFace size={21}/> CHAD<span>SCAN</span></div><small>FACIAL GEOMETRY LAB</small></header>
-    <section className="hero"><div className="eyebrow">FACIAL ANALYSIS SYSTEM / 01</div><h1>Face <em>scan.</em></h1><p>Анализ геометрических ориентиров лица. Обработка фотографии происходит локально в браузере.</p></section>
-    <section className="panel">
-      <div className="frame">{photo ? <img src={photo} alt="Предпросмотр выбранного фото"/> : <div className="empty"><ScanFace size={58}/><b>NO IMAGE INPUT</b><span>Загрузи портрет анфас при ровном освещении</span></div>}</div>
-      <input ref={inputRef} type="file" accept="image/*" hidden onChange={e => choose(e.target.files?.[0])}/>
-      <div className="actions">
-        <button className="primary" disabled={busy} onClick={() => inputRef.current?.click()}><ImagePlus size={18}/>{photo ? "ЗАМЕНИТЬ ФОТО" : "ЗАГРУЗИТЬ ФОТО"}</button>
-        {photo && <button className="secondary" disabled={busy} onClick={clear}><Trash2 size={18}/></button>}
-      </div>
-      <label className="consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>Сохранить только параметры проверки в истории этого сеанса (фото не сохраняется).</label>
-      <button className="run" disabled={!photo || busy} onClick={scan}><ScanFace size={19}/>{busy ? "АНАЛИЗИРУЮ..." : "ЗАПУСТИТЬ АНАЛИЗ"}<span>→</span></button>
-      {error && <div className="notice error">{error}</div>}
-      {result && <div className="result"><div className="result-title"><ShieldCheck size={19}/> FACE LANDMARKS DETECTED</div><div className="metrics"><div><small>LANDMARKS</small><b>{result.landmarks}</b></div><div><small>FACE WIDTH</small><b>{result.width}px</b></div><div><small>FACE HEIGHT</small><b>{result.height}px</b></div><div><small>EYE DISTANCE</small><b>{result.eyeDistance}px</b></div></div><p>Это ориентировочные геометрические измерения, не медицинская оценка и не рейтинг привлекательности.</p></div>}
-    </section>
+    {tab === "scan" && <>
+      <section className="hero"><div className="eyebrow">FACIAL ANALYSIS SYSTEM / 01</div><h1>Face <em>scan.</em></h1><p>Анализ геометрических ориентиров лица. Обработка фотографии происходит локально в браузере.</p></section>
+      <section className="panel">
+        <div className="frame">{photo ? <img src={photo} alt="Предпросмотр выбранного фото"/> : <div className="empty"><ScanFace size={58}/><b>NO IMAGE INPUT</b><span>Загрузи портрет анфас при ровном освещении</span></div>}</div>
+        <input ref={inputRef} type="file" accept="image/*" hidden onChange={e => choose(e.target.files?.[0])}/>
+        <div className="actions"><button className="primary" disabled={busy} onClick={() => inputRef.current?.click()}><ImagePlus size={18}/>{photo ? "ЗАМЕНИТЬ ФОТО" : "ЗАГРУЗИТЬ ФОТО"}</button>{photo && <button className="secondary" disabled={busy} onClick={clear}><Trash2 size={18}/></button>}</div>
+        <label className="consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>Сохранить только параметры проверки в истории этого сеанса (фото не сохраняется).</label>
+        <button className="run" disabled={!photo || busy} onClick={scan}><ScanFace size={19}/>{busy ? "АНАЛИЗИРУЮ..." : "ЗАПУСТИТЬ АНАЛИЗ"}<span>→</span></button>
+        {error && <div className="notice error">{error}</div>}
+        {result && <div className="result"><div className="result-title"><ShieldCheck size={19}/> FACE LANDMARKS DETECTED</div><div className="metrics"><div><small>LANDMARKS</small><b>{result.landmarks}</b></div><div><small>FACE WIDTH</small><b>{result.width}px</b></div><div><small>FACE HEIGHT</small><b>{result.height}px</b></div><div><small>EYE DISTANCE</small><b>{result.eyeDistance}px</b></div></div><p>Это ориентировочные геометрические измерения, не медицинская оценка и не рейтинг привлекательности.</p></div>}
+      </section>
+    </>}
+    {tab === "history" && <section className="hero"><div className="eyebrow">LOCAL RECORDS / 02</div><h1>Scan <em>history.</em></h1><p>Записи хранятся только в памяти текущего сеанса. Фотографии не сохраняются.</p>{history.length ? history.map(item => <div className="record" key={item.id}><History size={18}/><div><b>{item.date}</b><small>{item.width} × {item.height}px · {item.landmarks} landmarks</small></div></div>) : <div className="notice">Пока нет сохранённых проверок. Включи согласие перед сканированием.</div>}</section>}
+    {tab === "profile" && <section className="hero"><div className="eyebrow">USER SESSION / 03</div><h1>My <em>profile.</em></h1><div className="record"><UserRound size={22}/><div><b>{user?.first_name || "Гость"}</b><small>{user?.username ? "@" + user.username : "Telegram / browser session"}</small></div></div><div className="notice">В этой тестовой версии нет регистрации и серверного профиля. Данные фото не передаются на сервер.</div></section>}
+    <nav className="bottom-nav"><button className={tab === "scan" ? "active" : ""} onClick={() => setTab("scan")}><ScanFace size={19}/><span>SCAN</span></button><button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}><History size={19}/><span>HISTORY</span></button><button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={19}/><span>PROFILE</span></button></nav>
     <footer><span>CHADSCAN · TEST BUILD</span><span>PHOTO STAYS ON DEVICE</span></footer>
   </main>;
 }
